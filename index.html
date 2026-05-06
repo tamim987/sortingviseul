@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sorting Visualizer | Pro Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=DM+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --surface: #111111;
+            --accent: #00f2ff;
+            --text: #f0ede8;
+            --muted: #666;
+            --bar-idle: #222;
+            --bar-compare: #ffcc00;
+            --bar-swap: #ff4d00;
+            --bar-sorted: #00ff88;
+            /* Merge Sort Colors */
+            --blue: #007bff;
+            --pink: #ff6b81;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Syne', sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        nav {
+            padding: 15px 40px;
+            background: var(--surface);
+            border-bottom: 1px solid #222;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 100;
+        }
+
+        .row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+        .input-section {
+            display: flex; gap: 15px; align-items: flex-end;
+            background: #161616; padding: 10px 18px; border-radius: 8px; border: 1px solid #222;
+        }
+
+        .field { display: flex; flex-direction: column; gap: 5px; }
+        .field label {
+            font-family: 'DM Mono', monospace; font-size: 10px;
+            color: var(--accent); text-transform: uppercase; letter-spacing: 1px;
+        }
+
+        input, select {
+            background: #000; border: 1px solid #333; color: white;
+            padding: 6px; font-family: 'DM Mono', monospace; outline: none;
+        }
+
+        #customInput { width: 300px; }
+        .btn {
+            padding: 10px 20px; font-family: 'DM Mono', monospace; cursor: pointer;
+            border: none; font-weight: bold; text-transform: uppercase; transition: 0.3s;
+        }
+        .btn-primary { background: var(--accent); color: black; }
+        .btn-ghost { background: transparent; border: 1px solid #333; color: white; }
+
+        .live-stats {
+            display: flex; gap: 20px; padding: 0 15px; font-family: 'DM Mono', monospace;
+            border-left: 2px solid #333; height: 40px; align-items: center;
+        }
+        .stat-item { display: flex; flex-direction: column; }
+        .stat-item span:first-child { color: var(--muted); font-size: 9px; }
+
+        /* MAIN STAGES */
+        #main-stage {
+            flex: 1; display: flex; align-items: flex-end; justify-content: center;
+            padding: 60px 40px; gap: 8px; position: relative;
+        }
+
+        /* MERGE TREE OVERLAY */
+        #tree-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg); display: none; z-index: 10;
+        }
+
+        .bar { background-color: var(--bar-idle); position: relative; min-width: 10px; transition: height 0.2s; }
+        .bar-label {
+            position: absolute; bottom: -25px; left: 50%; transform: translateX(-50%);
+            font-family: 'DM Mono', monospace; font-size: 11px;
+        }
+
+        /* MERGE BLOCK STYLING */
+        .tree-block {
+            position: absolute; width: 45px; height: 45px;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: bold; font-family: 'DM Mono', monospace;
+            border: 1px solid rgba(255,255,255,0.2);
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            background: #333;
+        }
+        .tree-block.left { background: var(--blue); }
+        .tree-block.right { background: var(--pink); }
+        .tree-block.merged { background: var(--bar-sorted); color: black; }
+
+    </style>
+</head>
+<body>
+
+<nav>
+    <div class="row">
+        <div class="input-section">
+            <div class="field">
+                <label>1. Array Size</label>
+                <input type="number" id="arrSize" value="8" min="2" max="50">
+            </div>
+            <div class="field">
+                <label>2. Custom Data</label>
+                <input type="text" id="customInput" placeholder="Ex: 7 3 2 16 24 4 11 9">
+            </div>
+            <button class="btn btn-ghost" onclick="initVisualization()">Apply Array</button>
+        </div>
+        
+        <div class="input-section">
+            <div class="field">
+                <label>Algorithm</label>
+                <select id="algo">
+                    <option value="bubble">Bubble Sort</option>
+                    <option value="selection">Selection Sort</option>
+                    <option value="insertion">Insertion Sort</option>
+                    <option value="merge">Merge Sort (Tree View)</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Speed (ms)</label>
+                <input type="number" id="speed" value="300">
+            </div>
+            <button class="btn btn-primary" id="startBtn" onclick="startSorting()">Run Algorithm</button>
+            
+            <div class="live-stats">
+                <div class="stat-item"><span>Status</span><span id="status" style="color:var(--accent)">READY</span></div>
+                <div class="stat-item"><span>Comps</span><span id="comps">0</span></div>
+                <div class="stat-item"><span>Swaps</span><span id="swaps">0</span></div>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<main id="main-stage">
+    <!-- Overlay for Merge Sort Animation -->
+    <div id="tree-overlay"></div>
+</main>
+
+<script>
+    const stage = document.getElementById('main-stage');
+    const treeOverlay = document.getElementById('tree-overlay');
+    const statusText = document.getElementById('status');
+    const compsText = document.getElementById('comps');
+    const swapsText = document.getElementById('swaps');
+    const startBtn = document.getElementById('startBtn');
+
+    let isRunning = false;
+    let comparisons = 0;
+    let swaps = 0;
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+    function initVisualization() {
+        if(isRunning) return;
+        treeOverlay.style.display = 'none';
+        treeOverlay.innerHTML = '';
+        stage.querySelectorAll('.bar').forEach(b => b.remove());
+
+        let data = [];
+        const customVal = document.getElementById('customInput').value.trim();
+
+        if(customVal !== "") {
+            data = customVal.split(/[ ,]+/).map(x => parseInt(x)).filter(x => !isNaN(x));
+            document.getElementById('arrSize').value = data.length;
+        } else {
+            const size = document.getElementById('arrSize').value;
+            for(let i=0; i<size; i++) data.push(Math.floor(Math.random() * 250) + 20);
+        }
+
+        const barWidth = Math.min(60, (stage.clientWidth / data.length) - 10);
+        data.forEach(val => {
+            const bar = document.createElement('div');
+            bar.className = 'bar';
+            bar.style.height = `${val}px`;
+            bar.style.width = `${barWidth}px`;
+            bar.innerHTML = `<span class="bar-label">${val}</span>`;
+            stage.appendChild(bar);
+        });
+
+        resetStats();
+    }
+
+    function resetStats() {
+        comparisons = 0; swaps = 0;
+        compsText.innerText = "0"; swapsText.innerText = "0";
+        statusText.innerText = "READY";
+        statusText.style.color = "var(--accent)";
+    }
+
+    async function startSorting() {
+        if(isRunning) return;
+        const algo = document.getElementById('algo').value;
+        const delay = parseInt(document.getElementById('speed').value);
+        
+        isRunning = true;
+        startBtn.disabled = true;
+        statusText.innerText = "SORTING...";
+
+        if(algo === 'merge') {
+            treeOverlay.style.display = 'block';
+            await runMergeSortTree(delay);
+        } else {
+            const bars = document.querySelectorAll('.bar');
+            if(algo === 'bubble') await bubbleSort(bars, delay);
+            if(algo === 'selection') await selectionSort(bars, delay);
+            if(algo === 'insertion') await insertionSort(bars, delay);
+        }
+
+        statusText.innerText = "DONE";
+        statusText.style.color = "var(--bar-sorted)";
+        isRunning = false;
+        startBtn.disabled = false;
+    }
+
+    /* --- MERGE SORT TREE LOGIC --- */
+    async function runMergeSortTree(delay) {
+        const bars = document.querySelectorAll('.bar');
+        const data = Array.from(bars).map(b => parseInt(b.innerText));
+        const blockWidth = 50;
+        const startX = (window.innerWidth / 2) - ((data.length * blockWidth) / 2);
+
+        // Create initial blocks
+        let blocks = data.map((val, i) => {
+            const div = document.createElement('div');
+            div.className = 'tree-block';
+            div.innerText = val;
+            div.style.left = `${startX + (i * blockWidth)}px`;
+            div.style.top = `40px`;
+            treeOverlay.appendChild(div);
+            return { element: div, value: val };
+        });
+
+        await sleep(delay);
+        await mergeSortRecursive(blocks, 0, blocks.length - 1, 1, startX, delay);
+    }
+
+    async function mergeSortRecursive(currentBlocks, start, end, level, parentX, delay) {
+        if (start >= end) return [currentBlocks[start]];
+
+        const mid = Math.floor((start + end) / 2);
+        const yGap = 80;
+        const yPos = 40 + (level * yGap);
+        const offset = ((end - start + 1) * 50) / 1.5;
+
+        const leftX = parentX - offset;
+        const rightX = parentX + offset;
+
+        // Animate Split
+        for(let i=start; i<=mid; i++) {
+            currentBlocks[i].element.style.top = `${yPos}px`;
+            currentBlocks[i].element.style.left = `${leftX + ((i-start)*50)}px`;
+            currentBlocks[i].element.classList.add('left');
+        }
+        for(let i=mid+1; i<=end; i++) {
+            currentBlocks[i].element.style.top = `${yPos}px`;
+            currentBlocks[i].element.style.left = `${rightX + ((i-(mid+1))*50)}px`;
+            currentBlocks[i].element.classList.add('right');
+        }
+
+        await sleep(delay);
+
+        const leftSorted = await mergeSortRecursive(currentBlocks, start, mid, level + 1, leftX, delay);
+        const rightSorted = await mergeSortRecursive(currentBlocks, mid + 1, end, level + 1, rightX, delay);
+
+        return await merge(leftSorted, rightSorted, level, parentX, delay);
+    }
+
+    async function merge(left, right, level, parentX, delay) {
+        let res = [];
+        let i = 0, j = 0;
+        const mergeY = 40 + (level * 80) + 40;
+
+        while(i < left.length && j < right.length) {
+            comparisons++; compsText.innerText = comparisons;
+            if(left[i].value <= right[j].value) res.push(left[i++]);
+            else res.push(right[j++]);
+        }
+        res = [...res, ...left.slice(i), ...right.slice(j)];
+
+        for(let k=0; k<res.length; k++) {
+            res[k].element.style.top = `${mergeY}px`;
+            res[k].element.style.left = `${parentX + (k*50)}px`;
+            res[k].element.classList.remove('left', 'right');
+            res[k].element.classList.add('merged');
+            swaps++; swapsText.innerText = swaps;
+            await sleep(delay/2);
+        }
+        return res;
+    }
+
+    /* --- CLASSIC ALGORITHMS --- */
+    function swapBars(b1, b2) {
+        let h = b1.style.height;
+        let t = b1.querySelector('.bar-label').innerText;
+        b1.style.height = b2.style.height;
+        b1.querySelector('.bar-label').innerText = b2.querySelector('.bar-label').innerText;
+        b2.style.height = h;
+        b2.querySelector('.bar-label').innerText = t;
+    }
+
+    async function bubbleSort(bars, delay) {
+        for(let i=0; i<bars.length-1; i++) {
+            for(let j=0; j<bars.length-i-1; j++) {
+                bars[j].style.background = "var(--bar-compare)";
+                bars[j+1].style.background = "var(--bar-compare)";
+                comparisons++; compsText.innerText = comparisons;
+                await sleep(delay);
+                if(parseInt(bars[j].style.height) > parseInt(bars[j+1].style.height)) {
+                    swapBars(bars[j], bars[j+1]);
+                    swaps++; swapsText.innerText = swaps;
+                }
+                bars[j].style.background = "var(--bar-idle)";
+                bars[j+1].style.background = "var(--bar-idle)";
+            }
+            bars[bars.length-i-1].style.background = "var(--bar-sorted)";
+        }
+        bars[0].style.background = "var(--bar-sorted)";
+    }
+
+    async function selectionSort(bars, delay) {
+        for(let i=0; i<bars.length; i++) {
+            let min = i;
+            bars[i].style.background = "var(--bar-swap)";
+            for(let j=i+1; j<bars.length; j++) {
+                bars[j].style.background = "var(--bar-compare)";
+                comparisons++; compsText.innerText = comparisons;
+                await sleep(delay);
+                if(parseInt(bars[j].style.height) < parseInt(bars[min].style.height)) {
+                    if(min !== i) bars[min].style.background = "var(--bar-idle)";
+                    min = j;
+                } else bars[j].style.background = "var(--bar-idle)";
+            }
+            if(min !== i) { swapBars(bars[i], bars[min]); swaps++; swapsText.innerText = swaps; }
+            bars[i].style.background = "var(--bar-sorted)";
+        }
+    }
+
+    async function insertionSort(bars, delay) {
+        bars[0].style.background = "var(--bar-sorted)";
+        for(let i=1; i<bars.length; i++) {
+            let j = i;
+            bars[i].style.background = "var(--bar-compare)";
+            while(j > 0 && parseInt(bars[j].style.height) < parseInt(bars[j-1].style.height)) {
+                comparisons++; swaps++;
+                compsText.innerText = comparisons; swapsText.innerText = swaps;
+                swapBars(bars[j], bars[j-1]);
+                j--; await sleep(delay);
+            }
+            for(let k=0; k<=i; k++) bars[k].style.background = "var(--bar-sorted)";
+        }
+    }
+
+    window.onload = initVisualization;
+</script>
+</body>
+</html>
